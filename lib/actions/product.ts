@@ -5,6 +5,7 @@ import * as admin from "firebase-admin";
 import { revalidatePath } from "next/cache";
 import { requireAdminAuth } from "@/lib/auth/adminSession";
 import { normalizeCategory } from "@/lib/utils/categories";
+import { sortProductsCatalogOrder } from "@/lib/utils/productSort";
 import type { PriceMode } from "@/lib/utils/pricing";
 
 function parsePriceMode(raw: FormDataEntryValue | null): PriceMode {
@@ -117,7 +118,7 @@ export async function getProducts() {
         createdAt: data.createdAt?.toDate()?.toISOString() || null,
       };
     });
-    return { success: true, products };
+    return { success: true, products: sortProductsCatalogOrder(products) };
   } catch (error: any) {
     if (error?.message === "Unauthorized") {
       return { success: false, error: "Unauthorized" };

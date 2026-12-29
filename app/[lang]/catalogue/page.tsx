@@ -3,7 +3,10 @@ import { db } from "@/lib/firebase/admin";
 import { getDictionary } from "@/dictionaries/getDictionary";
 import { normalizeCategory } from "@/lib/utils/categories";
 import { resolvePriceMode } from "@/lib/utils/pricing";
+import { sortProductsCatalogOrder } from "@/lib/utils/productSort";
 import CatalogueClient from "@/components/CatalogueClient";
+
+export const dynamic = "force-dynamic";
 
 const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://woodcarvingbg.eu';
 
@@ -46,6 +49,8 @@ export default async function CataloguePage({
       return {
         id: doc.id,
         name: data[`name_${params.lang}`] || data.name || '',
+        name_bg: data.name_bg || data.name || '',
+        name_en: data.name_en || data.name || '',
         description: data[`description_${params.lang}`] || data.description || '',
         price: data.price ?? null,
         priceMode: resolvePriceMode(data),
@@ -53,6 +58,10 @@ export default async function CataloguePage({
         images: data.images,
         category: normalizeCategory(data.category),
         isMadeToOrder: data.isMadeToOrder || false,
+        width: typeof data.width === "number" ? data.width : null,
+        height: typeof data.height === "number" ? data.height : null,
+        dimensions: data.dimensions || '',
+        createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
       };
     });
   } catch (error) {
@@ -64,6 +73,8 @@ export default async function CataloguePage({
       { id: "3", name: params.lang === 'bg' ? "Винтидж Флорален Плакет" : "Vintage Floral Plaque", price: 180, priceMode: "request", description: params.lang === 'bg' ? "Възстановен мотив от български таванни орнаменти." : "Reclaimed Bulgaria ceiling ornament pattern.", image: "/images/floral-plaque.jpg", isMadeToOrder: false, category: "Panels" }
     ];
   }
+
+  products = sortProductsCatalogOrder(products);
 
   return (
     <div className="flex flex-col items-center w-full">

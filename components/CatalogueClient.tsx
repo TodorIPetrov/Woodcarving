@@ -5,10 +5,13 @@ import Link from "next/link";
 import Image from "next/image";
 import { normalizeCategory } from "@/lib/utils/categories";
 import { formatProductPrice, resolvePriceMode } from "@/lib/utils/pricing";
+import { getProductPriorityTier, sortProductsCatalogOrder } from "@/lib/utils/productSort";
 
 interface Product {
   id: string;
   name: string;
+  name_bg?: string;
+  name_en?: string;
   description: string;
   price?: number | null;
   priceMode?: string | null;
@@ -16,6 +19,10 @@ interface Product {
   images?: string[];
   category?: string;
   isMadeToOrder?: boolean;
+  width?: number | null;
+  height?: number | null;
+  dimensions?: string;
+  createdAt?: string | null;
 }
 
 interface CatalogueDict {
@@ -71,6 +78,12 @@ export default function CatalogueClient({
   const [sortBy, setSortBy] = useState("newest");
 
   useEffect(() => {
+    setCategory(
+      initialCategory === "all" ? "all" : normalizeCategory(initialCategory) || "all"
+    );
+  }, [initialCategory]);
+
+  useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const catParam = params.get("category");
@@ -79,6 +92,35 @@ export default function CatalogueClient({
       }
     }
   }, []);
+
+  const handleCategoryChange = (nextCategory: string) => {
+    const normalized = nextCategory === "all" ? "all" : normalizeCategory(nextCategory) || "all";
+    setCategory(normalized);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (normalized === "all") {
+        url.searchParams.delete("category");
+      } else {
+        url.searchParams.set("category", normalized);
+      }
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  };
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      all: products.length,
+      Icons: 0,
+      Reliefs: 0,
+      Panels: 0,
+      Custom: 0,
+    };
+    for (const p of products) {
+      const cat = normalizeCategory(p.category);
+      if (cat in counts) counts[cat] += 1;
+    }
+    return counts;
+  }, [products]);
 
   const categories = [
     { key: "all", label: dict.all_categories },
@@ -199,30 +241,33 @@ export default function CatalogueClient({
       }
     }
 
-    // Sort (place "price on request" items always at the bottom of price sorts)
+    // Sort: always keep written name + size items at the top when breaking ties or in default order
     switch (sortBy) {
       case "price_asc":
-        result.sort((a, b) => {
+        result = sortProductsCatalogOrder(result).sort((a, b) => {
           const aReq = resolvePriceMode(a) === "request";
           const bReq = resolvePriceMode(b) === "request";
-          if (aReq && bReq) return 0;
+          if (aReq && bReq) return getProductPriorityTier(a) - getProductPriorityTier(b);
           if (aReq) return 1;
           if (bReq) return -1;
-          return Number(a.price || 0) - Number(b.price || 0);
+          const diff = Number(a.price || 0) - Number(b.price || 0);
+          return diff !== 0 ? diff : getProductPriorityTier(a) - getProductPriorityTier(b);
         });
         break;
       case "price_desc":
-        result.sort((a, b) => {
+        result = sortProductsCatalogOrder(result).sort((a, b) => {
           const aReq = resolvePriceMode(a) === "request";
           const bReq = resolvePriceMode(b) === "request";
-          if (aReq && bReq) return 0;
+          if (aReq && bReq) return getProductPriorityTier(a) - getProductPriorityTier(b);
           if (aReq) return 1;
           if (bReq) return -1;
-          return Number(b.price || 0) - Number(a.price || 0);
+          const diff = Number(b.price || 0) - Number(a.price || 0);
+          return diff !== 0 ? diff : getProductPriorityTier(a) - getProductPriorityTier(b);
         });
         break;
       case "newest":
       default:
+        result = sortProductsCatalogOrder(result);
         break;
     }
 
@@ -271,14 +316,15 @@ export default function CatalogueClient({
         {categories.map((cat) => (
           <button
             key={cat.key}
-            onClick={() => setCategory(cat.key)}
+            type="button"
+            onClick={() => handleCategoryChange(cat.key)}
             className={`px-4 py-2 rounded-full text-xs md:text-sm font-semibold transition-all duration-200 cursor-pointer ${
               category === cat.key
                 ? "bg-custom-forest text-white shadow-md"
                 : "bg-white text-custom-charcoal/70 border border-gray-200 hover:border-custom-gold hover:text-custom-gold"
             }`}
           >
-            {cat.label}
+            {cat.label} ({categoryCounts[cat.key] ?? 0})
           </button>
         ))}
       </div>
@@ -360,7 +406,7 @@ export default function CatalogueClient({
             type="button"
             onClick={() => {
               setSearch("");
-              setCategory("all");
+              handleCategoryChange("all");
               setAvailability("all");
               setOccasion("all");
             }}
@@ -382,7 +428,7 @@ export default function CatalogueClient({
             type="button"
             onClick={() => {
               setSearch("");
-              setCategory("all");
+              handleCategoryChange("all");
               setAvailability("all");
               setOccasion("all");
             }}
@@ -431,9 +477,14 @@ export default function CatalogueClient({
                 </div>
 
                 <div className="p-6 flex flex-col flex-grow text-center">
-                  <h3 className="font-bold text-custom-charcoal text-base mb-2 group-hover:text-custom-gold transition-colors">
+                  <h3 className="font-bold text-custom-charcoal text-base mb-1.5 group-hover:text-custom-gold transition-colors">
                     {p.name}
                   </h3>
+                  {p.dimensions && (
+                    <p className="text-xs font-medium text-custom-forest/80 mb-2">
+                      {lang === "en" ? p.dimensions.replace(/см/g, "cm") : p.dimensions}
+                    </p>
+                  )}
                   <p className="text-xs text-custom-muted mb-4 flex-grow line-clamp-3">
                     {p.description}
                   </p>

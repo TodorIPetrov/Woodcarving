@@ -4,6 +4,9 @@ import { db } from "@/lib/firebase/admin";
 import { getDictionary } from "@/dictionaries/getDictionary";
 import { normalizeCategory } from "@/lib/utils/categories";
 import { formatProductPrice } from "@/lib/utils/pricing";
+import { sortProductsCatalogOrder } from "@/lib/utils/productSort";
+
+export const dynamic = "force-dynamic";
 
 export default async function Home({ params }: { params: { lang: string } }) {
   const dict = await getDictionary(params.lang as any);
@@ -17,6 +20,7 @@ export default async function Home({ params }: { params: { lang: string } }) {
         id: doc.id,
         ...data,
         category: normalizeCategory(data.category),
+        createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
       };
     });
   } catch (error) {
@@ -28,6 +32,8 @@ export default async function Home({ params }: { params: { lang: string } }) {
       { id: "3", name: params.lang === 'bg' ? "Винтидж Флорален Плакет" : "Vintage Floral Plaque", price: 180, priceMode: "request", category: "Panels", description: params.lang === 'bg' ? "Възстановен мотив от български таванни орнаменти." : "Reclaimed Bulgaria ceiling ornament pattern.", image: "/images/floral-plaque.jpg" }
     ];
   }
+
+  products = sortProductsCatalogOrder(products);
 
   // Find sample images for categories from products if available
   const iconProduct = products.find(p => p.category === "Icons" || (p.name_bg || p.name || '').includes("Св.") || (p.name_bg || p.name || '').includes("Икона"));
@@ -135,7 +141,12 @@ export default async function Home({ params }: { params: { lang: string } }) {
                    )}
                 </div>
                 <div className="p-6 flex flex-col flex-grow text-center">
-                  <h3 className="font-bold text-custom-charcoal text-sm mb-2 group-hover:text-custom-gold transition-colors">{productName}</h3>
+                  <h3 className="font-bold text-custom-charcoal text-sm mb-1.5 group-hover:text-custom-gold transition-colors">{productName}</h3>
+                  {p.dimensions && (
+                    <p className="text-[11px] font-medium text-custom-forest/80 mb-2">
+                      {params.lang === "en" ? String(p.dimensions).replace(/см/g, "cm") : p.dimensions}
+                    </p>
+                  )}
                   <p className="text-xs text-custom-muted mb-4 flex-grow line-clamp-2">{productDesc}</p>
                   <p className={priceInfo.mode === 'request' ? "text-custom-forest font-semibold text-sm mb-4" : "text-custom-gold font-bold text-lg mb-4"}>{priceInfo.label}</p>
                   <div className="block w-full py-2.5 bg-custom-forest group-hover:bg-custom-forest/90 text-white text-xs font-bold tracking-wider uppercase transition-colors rounded">
@@ -214,7 +225,7 @@ export default async function Home({ params }: { params: { lang: string } }) {
           </Link>
 
           {/* Custom Commissions Card */}
-          <Link href={`/${params.lang}/contact`} className="group bg-gradient-to-br from-custom-forest to-[#1b3d2b] text-white rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all p-6 flex flex-col h-full">
+          <Link href={`/${params.lang}/catalogue?category=Custom`} className="group bg-gradient-to-br from-custom-forest to-[#1b3d2b] text-white rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all p-6 flex flex-col h-full">
             <div className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
               ✏️
             </div>
@@ -225,7 +236,7 @@ export default async function Home({ params }: { params: { lang: string } }) {
               {dict.home.cat_custom_desc}
             </p>
             <span className="text-xs font-bold text-custom-gold uppercase tracking-wider inline-flex items-center gap-1">
-              {dict.home.custom_orders} &rarr;
+              {dict.catalogue.view} &rarr;
             </span>
           </Link>
         </div>
@@ -241,48 +252,50 @@ export default async function Home({ params }: { params: { lang: string } }) {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Testimonial 1 */}
-            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
-              <div className="flex text-amber-400 text-sm mb-3">★★★★★</div>
-              <p className="text-xs md:text-sm text-custom-charcoal/85 leading-relaxed flex-grow italic mb-4">
-                &ldquo;{dict.home.test_1_quote}&rdquo;
-              </p>
-              <div className="pt-3 border-t border-gray-100 flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-custom-forest/10 text-custom-forest font-bold text-xs flex items-center justify-center">
-                  Д
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {((dict.home as any).reviews || []).map((review: { author: string; date: string; quote: string }, idx: number) => {
+              const initial = (review.author || "").trim().charAt(0).toUpperCase() || "К";
+              return (
+                <div key={`${review.author}-${idx}`} className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex text-amber-400 text-sm" aria-label="5 stars">★★★★★</div>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1877F2] text-[10px] font-bold border border-blue-100">
+                      <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                      </svg>
+                      {(dict.home as any).testimonials_recommends}
+                    </span>
+                  </div>
+                  <p className="text-xs md:text-sm text-custom-charcoal/85 leading-relaxed flex-grow italic mb-4">
+                    &ldquo;{review.quote}&rdquo;
+                  </p>
+                  <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-full bg-custom-forest/10 text-custom-forest font-bold text-xs flex items-center justify-center">
+                        {initial}
+                      </div>
+                      <span className="text-xs font-bold text-custom-forest">{review.author}</span>
+                    </div>
+                    <span className="text-[11px] text-custom-muted">{review.date}</span>
+                  </div>
                 </div>
-                <span className="text-xs font-bold text-custom-forest">{dict.home.test_1_author}</span>
-              </div>
-            </div>
+              );
+            })}
+          </div>
 
-            {/* Testimonial 2 */}
-            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
-              <div className="flex text-amber-400 text-sm mb-3">★★★★★</div>
-              <p className="text-xs md:text-sm text-custom-charcoal/85 leading-relaxed flex-grow italic mb-4">
-                &ldquo;{dict.home.test_2_quote}&rdquo;
-              </p>
-              <div className="pt-3 border-t border-gray-100 flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-custom-forest/10 text-custom-forest font-bold text-xs flex items-center justify-center">
-                  Е
-                </div>
-                <span className="text-xs font-bold text-custom-forest">{dict.home.test_2_author}</span>
-              </div>
-            </div>
-
-            {/* Testimonial 3 */}
-            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
-              <div className="flex text-amber-400 text-sm mb-3">★★★★★</div>
-              <p className="text-xs md:text-sm text-custom-charcoal/85 leading-relaxed flex-grow italic mb-4">
-                &ldquo;{dict.home.test_3_quote}&rdquo;
-              </p>
-              <div className="pt-3 border-t border-gray-100 flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-custom-forest/10 text-custom-forest font-bold text-xs flex items-center justify-center">
-                  К
-                </div>
-                <span className="text-xs font-bold text-custom-forest">{dict.home.test_3_author}</span>
-              </div>
-            </div>
+          <div className="mt-8 text-center">
+            <a
+              href="https://www.facebook.com/Woodcarving21/reviews"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#1877F2] hover:bg-[#166fe5] text-white text-xs font-bold tracking-wide transition-colors shadow-sm"
+            >
+              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+              </svg>
+              <span>{(dict.home as any).testimonials_fb_cta}</span>
+              <span>&rarr;</span>
+            </a>
           </div>
         </div>
       </section>

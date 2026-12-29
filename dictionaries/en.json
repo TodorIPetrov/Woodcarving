@@ -34,13 +34,31 @@
     "cat_custom": "Bespoke Projects",
     "cat_custom_desc": "Custom dimensions, custom engravings, and tailored woodcarving commissions.",
     "testimonials_title": "What Our Customers Say",
-    "testimonials_subtitle": "Our carvings bring warmth, spirit, and heritage into hundreds of homes",
-    "test_1_quote": "We ordered the St. George icon for our father's 60th jubilee. The relief carving is breathtaking, the facial features are crisp, and the wood smells like pure natural beeswax!",
-    "test_1_author": "Dimitar S., Sofia",
-    "test_2_quote": "Very prompt and helpful communication over Viber. The Last Supper relief exceeded all our expectations above our dining room. Arrived securely packaged with inspection.",
-    "test_2_author": "Elena M., Plovdiv",
-    "test_3_quote": "They engraved a personal wedding wish on the back of a vintage plaque for our best friends. The newlyweds were genuinely moved. Truly authentic Bulgarian craftsmanship!",
-    "test_3_author": "Krasimir V., Varna"
+    "testimonials_subtitle": "Verified customer recommendations from our Facebook page (100% recommend)",
+    "testimonials_fb_cta": "See all 7 reviews on Facebook",
+    "testimonials_recommends": "Recommends · Facebook",
+    "reviews": [
+      {
+        "author": "Desislava Valcheva",
+        "date": "Nov 30, 2023",
+        "quote": "Unique craftsmanship! They made exactly what I wanted! I recommend!"
+      },
+      {
+        "author": "Silviya Avramova",
+        "date": "Feb 9, 2021",
+        "quote": "Highly recommend! Exceptional professionals and incredibly reliable! A woodcarving is a lifelong memory and a unique gift!"
+      },
+      {
+        "author": "Simona Nikolova",
+        "date": "Dec 13, 2020",
+        "quote": "Great execution of the products, reliable and responsive! I recommend"
+      },
+      {
+        "author": "Didi Petrova",
+        "date": "Nov 27, 2020",
+        "quote": "Extremely reliable, I recommend. The products I ordered did not disappoint me. Wishing you health and success!"
+      }
+    ]
   },
   "catalogue": {
     "title": "Complete Catalogue",
@@ -52,7 +70,7 @@
     "sort_by": "Sort by",
     "sort_price_asc": "Price ↑ (low to high)",
     "sort_price_desc": "Price ↓ (high to low)",
-    "sort_newest": "Newest first",
+    "sort_newest": "Featured (Named & Sized first)",
     "all_categories": "All",
     "no_results": "No products found. Try a different search.",
     "category_icons": "Icons",
