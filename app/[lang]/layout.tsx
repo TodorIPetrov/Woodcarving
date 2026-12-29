@@ -104,8 +104,8 @@ export default async function RootLayout({
             {/* Contact Info */}
             <div>
               <h4 className="font-serif text-lg text-custom-gold mb-4">{dict.footer.contact_info}</h4>
-              <p className="font-semibold mb-1">Казанлък Дърворезба</p>
-              <p>ул. Орешака 9, гр. Казанлък</p>
+              <p className="font-semibold mb-1">{dict.footer.workshop_name}</p>
+              <p>{dict.footer.address_line}</p>
               <p className="mt-2">+359 87 843 7966</p>
               <p>info@woodcarvingbg.eu</p>
               <div className="mt-4">

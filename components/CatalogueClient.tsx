@@ -3,12 +3,15 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { normalizeCategory } from "@/lib/utils/categories";
+import { formatProductPrice, resolvePriceMode } from "@/lib/utils/pricing";
 
 interface Product {
   id: string;
   name: string;
   description: string;
-  price: number;
+  price?: number | null;
+  priceMode?: string | null;
   image?: string;
   images?: string[];
   category?: string;
@@ -39,32 +42,40 @@ interface CatalogueDict {
   occasion_new_home?: string;
   occasion_jubilee?: string;
   occasion_name_day?: string;
+  showing_prefix?: string;
+  showing_of?: string;
+  showing_suffix?: string;
+  clear_filters?: string;
+  show_all_products?: string;
+  price_on_request?: string;
+  price_from?: string;
 }
 
-export default function CatalogueClient({ 
-  products, 
-  dict, 
+export default function CatalogueClient({
+  products,
+  dict,
   lang,
-  initialCategory = "all"
-}: { 
-  products: Product[]; 
-  dict: CatalogueDict; 
+  initialCategory = "all",
+}: {
+  products: Product[];
+  dict: CatalogueDict;
   lang: string;
   initialCategory?: string;
 }) {
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState(initialCategory);
+  const [category, setCategory] = useState(
+    initialCategory === "all" ? "all" : normalizeCategory(initialCategory) || "all"
+  );
   const [availability, setAvailability] = useState<"all" | "in_stock" | "made_to_order">("all");
   const [occasion, setOccasion] = useState<"all" | "new_home" | "jubilee" | "name_day">("all");
   const [sortBy, setSortBy] = useState("newest");
 
-  // Read category from URL parameter on initial mount if available
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const catParam = params.get("category");
       if (catParam) {
-        setCategory(catParam);
+        setCategory(catParam === "all" ? "all" : normalizeCategory(catParam) || "all");
       }
     }
   }, []);
@@ -97,9 +108,9 @@ export default function CatalogueClient({
       );
     }
 
-    // Filter by category
+    // Filter by normalized canonical category
     if (category !== "all") {
-      result = result.filter((p) => p.category === category);
+      result = result.filter((p) => normalizeCategory(p.category) === category);
     }
 
     // Filter by availability
@@ -109,37 +120,109 @@ export default function CatalogueClient({
       result = result.filter((p) => p.isMadeToOrder);
     }
 
-    // Filter by occasion
+    // Filter by occasion (matches BG + EN keywords and canonical categories)
     if (occasion !== "all") {
       if (occasion === "new_home") {
         result = result.filter((p) => {
-          const text = (p.name + " " + p.description + " " + (p.category || "")).toLowerCase();
-          return text.includes("вечеря") || text.includes("икона") || text.includes("богородица") || text.includes("дом") || text.includes("плакет") || text.includes("панел");
+          const cat = normalizeCategory(p.category);
+          const text = (p.name + " " + p.description).toLowerCase();
+          return (
+            cat === "Icons" ||
+            cat === "Panels" ||
+            text.includes("вечеря") ||
+            text.includes("last supper") ||
+            text.includes("икона") ||
+            text.includes("icon") ||
+            text.includes("богородица") ||
+            text.includes("virgin mary") ||
+            text.includes("theotokos") ||
+            text.includes("дом") ||
+            text.includes("home") ||
+            text.includes("house") ||
+            text.includes("плакет") ||
+            text.includes("plaque") ||
+            text.includes("панел") ||
+            text.includes("пано") ||
+            text.includes("panel") ||
+            text.includes("rosette")
+          );
         });
       } else if (occasion === "jubilee") {
         result = result.filter((p) => {
-          const text = (p.name + " " + p.description + " " + (p.category || "")).toLowerCase();
-          return text.includes("георги") || text.includes("димитър") || text.includes("николай") || text.includes("релеф") || text.includes("вечеря") || text.includes("плакет");
+          const cat = normalizeCategory(p.category);
+          const text = (p.name + " " + p.description).toLowerCase();
+          return (
+            cat === "Reliefs" ||
+            text.includes("георги") ||
+            text.includes("george") ||
+            text.includes("димитър") ||
+            text.includes("dimitar") ||
+            text.includes("demetrius") ||
+            text.includes("николай") ||
+            text.includes("nicholas") ||
+            text.includes("релеф") ||
+            text.includes("relief") ||
+            text.includes("вечеря") ||
+            text.includes("last supper") ||
+            text.includes("плакет") ||
+            text.includes("plaque")
+          );
         });
       } else if (occasion === "name_day") {
         result = result.filter((p) => {
-          const text = (p.name + " " + p.description + " " + (p.category || "")).toLowerCase();
-          return text.includes("св.") || text.includes("икона") || text.includes("георги") || text.includes("димитър") || text.includes("николай") || text.includes("мина") || text.includes("йоан") || text.includes("петка") || text.includes("богородица");
+          const cat = normalizeCategory(p.category);
+          const text = (p.name + " " + p.description).toLowerCase();
+          return (
+            cat === "Icons" ||
+            text.includes("св.") ||
+            text.includes("st.") ||
+            text.includes("saint") ||
+            text.includes("икона") ||
+            text.includes("icon") ||
+            text.includes("георги") ||
+            text.includes("george") ||
+            text.includes("димитър") ||
+            text.includes("demetrius") ||
+            text.includes("николай") ||
+            text.includes("nicholas") ||
+            text.includes("мина") ||
+            text.includes("mina") ||
+            text.includes("йоан") ||
+            text.includes("john") ||
+            text.includes("петка") ||
+            text.includes("petka") ||
+            text.includes("богородица") ||
+            text.includes("virgin mary") ||
+            text.includes("theotokos")
+          );
         });
       }
     }
 
-    // Sort
+    // Sort (place "price on request" items always at the bottom of price sorts)
     switch (sortBy) {
       case "price_asc":
-        result.sort((a, b) => a.price - b.price);
+        result.sort((a, b) => {
+          const aReq = resolvePriceMode(a) === "request";
+          const bReq = resolvePriceMode(b) === "request";
+          if (aReq && bReq) return 0;
+          if (aReq) return 1;
+          if (bReq) return -1;
+          return Number(a.price || 0) - Number(b.price || 0);
+        });
         break;
       case "price_desc":
-        result.sort((a, b) => b.price - a.price);
+        result.sort((a, b) => {
+          const aReq = resolvePriceMode(a) === "request";
+          const bReq = resolvePriceMode(b) === "request";
+          if (aReq && bReq) return 0;
+          if (aReq) return 1;
+          if (bReq) return -1;
+          return Number(b.price || 0) - Number(a.price || 0);
+        });
         break;
       case "newest":
       default:
-        // Preserves database default
         break;
     }
 
@@ -268,7 +351,9 @@ export default function CatalogueClient({
       {/* Product count and active filters indicator */}
       <div className="flex justify-between items-center mb-6 text-xs text-custom-muted px-1">
         <span>
-          Показани <strong className="text-custom-forest">{filteredProducts.length}</strong> от {products.length} творби
+          {dict.showing_prefix || "Показани"}{" "}
+          <strong className="text-custom-forest">{filteredProducts.length}</strong>{" "}
+          {dict.showing_of || "от"} {products.length} {dict.showing_suffix || "творби"}
         </span>
         {(search || category !== "all" || availability !== "all" || occasion !== "all") && (
           <button
@@ -281,7 +366,7 @@ export default function CatalogueClient({
             }}
             className="text-custom-forest hover:text-custom-gold underline font-semibold cursor-pointer"
           >
-            Изчисти филтрите
+            {dict.clear_filters || "Изчисти филтрите"}
           </button>
         )}
       </div>
@@ -303,7 +388,7 @@ export default function CatalogueClient({
             }}
             className="px-6 py-2.5 bg-custom-forest text-white text-xs font-bold uppercase tracking-wider rounded hover:bg-custom-forest/90 transition-colors"
           >
-            Покажи всички продукти
+            {dict.show_all_products || "Покажи всички продукти"}
           </button>
         </div>
       ) : (
@@ -311,6 +396,7 @@ export default function CatalogueClient({
           {filteredProducts.map((p) => {
             const imageSrc =
               p.images && p.images.length > 0 ? p.images[0] : p.image;
+            const priceInfo = formatProductPrice(p, dict);
 
             return (
               <Link
@@ -352,8 +438,14 @@ export default function CatalogueClient({
                     {p.description}
                   </p>
                   <div className="mt-auto">
-                    <p className="text-custom-gold font-bold text-xl mb-4">
-                      €{p.price.toFixed(2)}
+                    <p
+                      className={
+                        priceInfo.mode === "request"
+                          ? "text-custom-forest font-semibold text-base mb-4"
+                          : "text-custom-gold font-bold text-xl mb-4"
+                      }
+                    >
+                      {priceInfo.label}
                     </p>
                     <div className="block w-full py-2.5 bg-custom-forest hover:bg-custom-forest/90 text-white font-bold text-xs tracking-widest uppercase transition-colors rounded shadow-sm">
                       {dict.view}

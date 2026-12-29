@@ -3,9 +3,14 @@
 import { useState, useEffect } from "react";
 import PersonalizationModule from "@/components/PersonalizationModule";
 import ImageZoom from "@/components/ImageZoom";
+import { getNumericPrice, resolvePriceMode } from "@/lib/utils/pricing";
 
 export default function ProductClient({ product, dict, lang = "bg" }: { product: any, dict: any, lang?: string }) {
-  const [totalPrice, setTotalPrice] = useState(Number(product?.price) || 0);
+  const priceMode = resolvePriceMode(product);
+  const isPriceOnRequest = priceMode === "request";
+  const baseNumericPrice = getNumericPrice(product);
+
+  const [totalPrice, setTotalPrice] = useState(baseNumericPrice);
   const [engraving, setEngraving] = useState("");
   const [copied, setCopied] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -38,11 +43,26 @@ export default function ProductClient({ product, dict, lang = "bg" }: { product:
   
   const phoneNumber = "+359878437966";
   const engravingText = engraving ? (lang === 'bg' ? ` с гравиране: "${engraving}"` : ` with engraving: "${engraving}"`) : '';
-  const messageTemplate = (dict?.inquiry_message || 'Здравейте, интересувам се от продукта "{name}" (€{price}){engraving}.')
-    .replace('{name}', product?.name || '')
-    .replace('{price}', totalPrice.toFixed(2))
-    .replace('{engraving}', engravingText);
+  const messageTemplate = isPriceOnRequest
+    ? (dict?.inquiry_message_request || 'Здравейте, интересувам се от цена и срок за изработка на "{name}"{engraving}.')
+        .replace('{name}', product?.name || '')
+        .replace('{engraving}', engravingText)
+    : priceMode === "from"
+      ? (dict?.inquiry_message_from || 'Здравейте, интересувам се от продукта "{name}" (от €{price}){engraving}.')
+          .replace('{name}', product?.name || '')
+          .replace('{price}', totalPrice.toFixed(2))
+          .replace('{engraving}', engravingText)
+      : (dict?.inquiry_message || 'Здравейте, интересувам се от продукта "{name}" (€{price}){engraving}.')
+          .replace('{name}', product?.name || '')
+          .replace('{price}', totalPrice.toFixed(2))
+          .replace('{engraving}', engravingText);
   const messageText = encodeURIComponent(messageTemplate);
+
+  const displayedPrice = isPriceOnRequest
+    ? (dict?.price_on_request || (lang === 'bg' ? 'Цена при запитване' : 'Price on request'))
+    : priceMode === "from"
+      ? `${dict?.price_from || (lang === 'bg' ? 'От' : 'From')} €${totalPrice.toFixed(2)}`
+      : `€${totalPrice.toFixed(2)}`;
 
   const shareText = encodeURIComponent(`${product?.name || "Дърворезба"} - Казанлък Дърворезба\n${currentUrl}`);
 
@@ -71,7 +91,11 @@ export default function ProductClient({ product, dict, lang = "bg" }: { product:
         {/* Image Gallery */}
         <div className="flex flex-col gap-4">
           {mainImage ? (
-            <ImageZoom src={mainImage} alt={product?.name || 'Product Image'} />
+            <ImageZoom
+              src={mainImage}
+              alt={product?.name || 'Product Image'}
+              zoomLabel={dict?.hover_to_zoom || (lang === 'bg' ? 'Задръжте за увеличение' : 'Hover to zoom')}
+            />
           ) : (
             <div className="aspect-square bg-gray-100 flex items-center justify-center text-gray-400 border border-gray-200 rounded">
               {dict?.no_image || "No image"}
@@ -118,7 +142,9 @@ export default function ProductClient({ product, dict, lang = "bg" }: { product:
           <h1 className="font-serif text-3xl md:text-5xl text-custom-forest font-bold mb-4">{product?.name}</h1>
           
           <div className="flex flex-wrap items-center gap-4 mb-6">
-            <p className="text-3xl text-custom-gold font-bold">€{totalPrice.toFixed(2)}</p>
+            <p className={isPriceOnRequest ? "text-2xl md:text-3xl text-custom-forest font-bold" : "text-3xl text-custom-gold font-bold"}>
+              {displayedPrice}
+            </p>
             {product?.isMadeToOrder ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-800 text-xs font-semibold rounded-full border border-amber-200">
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -163,9 +189,10 @@ export default function ProductClient({ product, dict, lang = "bg" }: { product:
             {product?.description}
           </p>
 
-          <PersonalizationModule 
-            basePrice={Number(product?.price) || 0} 
-            surcharge={10.00} 
+          <PersonalizationModule
+            basePrice={baseNumericPrice}
+            surcharge={10.00}
+            isPriceOnRequest={isPriceOnRequest}
             onUpdate={handlePersonalizationUpdate}
             dict={dict}
           />

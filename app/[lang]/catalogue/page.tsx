@@ -1,13 +1,15 @@
 import { Metadata } from "next";
 import { db } from "@/lib/firebase/admin";
 import { getDictionary } from "@/dictionaries/getDictionary";
+import { normalizeCategory } from "@/lib/utils/categories";
+import { resolvePriceMode } from "@/lib/utils/pricing";
 import CatalogueClient from "@/components/CatalogueClient";
 
 const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://woodcarvingbg.eu';
 
 export async function generateMetadata({ params }: { params: { lang: string } }): Promise<Metadata> {
   const dict = await getDictionary(params.lang as any);
-  
+
   return {
     title: dict.metadata.catalogue_title,
     description: dict.metadata.catalogue_description,
@@ -27,15 +29,15 @@ export async function generateMetadata({ params }: { params: { lang: string } })
   };
 }
 
-export default async function CataloguePage({ 
+export default async function CataloguePage({
   params,
-  searchParams 
-}: { 
+  searchParams,
+}: {
   params: { lang: string };
   searchParams?: { category?: string };
 }) {
   const dict = await getDictionary(params.lang as any);
-  
+
   let products: any[] = [];
   try {
     const snapshot = await db.collection("products").orderBy("createdAt", "desc").get();
@@ -45,10 +47,11 @@ export default async function CataloguePage({
         id: doc.id,
         name: data[`name_${params.lang}`] || data.name || '',
         description: data[`description_${params.lang}`] || data.description || '',
-        price: data.price || 0,
+        price: data.price ?? null,
+        priceMode: resolvePriceMode(data),
         image: data.image,
         images: data.images,
-        category: data.category,
+        category: normalizeCategory(data.category),
         isMadeToOrder: data.isMadeToOrder || false,
       };
     });
@@ -56,9 +59,9 @@ export default async function CataloguePage({
     console.error("Error fetching products from Firestore:", error);
     // Fallback if DB isn't ready
     products = [
-      { id: "1", name: dict.product.fallback_name || "Orthodox Icon Relief - St. George", price: 250, description: dict.product.fallback_desc || "Hand-carved wooden relief.", image: "/images/st-george.jpg", isMadeToOrder: true, category: "Icons" },
-      { id: "2", name: params.lang === 'bg' ? "Релеф Тайната Вечеря" : "Last Supper Relief", price: 550, description: params.lang === 'bg' ? "Спираща дъха дърворезба на Тайната Вечеря." : "Breathtaking carving of the Last Supper.", image: "/images/last-supper.jpg", isMadeToOrder: true, category: "Reliefs" },
-      { id: "3", name: params.lang === 'bg' ? "Винтидж Флорален Плакет" : "Vintage Floral Plaque", price: 180, description: params.lang === 'bg' ? "Възстановен мотив от български таванни орнаменти." : "Reclaimed Bulgaria ceiling ornament pattern.", image: "/images/floral-plaque.jpg", isMadeToOrder: false, category: "Panels" }
+      { id: "1", name: dict.product.fallback_name || "Orthodox Icon Relief - St. George", price: 250, priceMode: "request", description: dict.product.fallback_desc || "Hand-carved wooden relief.", image: "/images/st-george.jpg", isMadeToOrder: true, category: "Icons" },
+      { id: "2", name: params.lang === 'bg' ? "Релеф Тайната Вечеря" : "Last Supper Relief", price: 550, priceMode: "request", description: params.lang === 'bg' ? "Спираща дъха дърворезба на Тайната Вечеря." : "Breathtaking carving of the Last Supper.", image: "/images/last-supper.jpg", isMadeToOrder: true, category: "Reliefs" },
+      { id: "3", name: params.lang === 'bg' ? "Винтидж Флорален Плакет" : "Vintage Floral Plaque", price: 180, priceMode: "request", description: params.lang === 'bg' ? "Възстановен мотив от български таванни орнаменти." : "Reclaimed Bulgaria ceiling ornament pattern.", image: "/images/floral-plaque.jpg", isMadeToOrder: false, category: "Panels" }
     ];
   }
 
@@ -72,11 +75,11 @@ export default async function CataloguePage({
           </p>
         </div>
 
-        <CatalogueClient 
-          products={products} 
-          dict={dict.catalogue} 
-          lang={params.lang} 
-          initialCategory={searchParams?.category || "all"}
+        <CatalogueClient
+          products={products}
+          dict={dict.catalogue}
+          lang={params.lang}
+          initialCategory={normalizeCategory(searchParams?.category) || "all"}
         />
       </section>
     </div>

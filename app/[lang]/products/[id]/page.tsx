@@ -1,6 +1,9 @@
 import { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { getDictionary } from "@/dictionaries/getDictionary";
 import { db } from "@/lib/firebase/admin";
+import { normalizeCategory } from "@/lib/utils/categories";
+import { getNumericPrice, resolvePriceMode } from "@/lib/utils/pricing";
 import ProductClient from "./ProductClient";
 
 const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://woodcarvingbg.eu';
@@ -20,8 +23,6 @@ export async function generateMetadata({ params }: { params: { lang: string, id:
       imageUrl = (data.images && data.images.length > 0) ? data.images[0] : (data.image || "");
     }
   } catch (error) {}
-
-  const otherLang = params.lang === 'bg' ? 'en' : 'bg';
 
   return {
     title: `${title} | Kazanlak Woodcarving`,
@@ -51,70 +52,72 @@ export async function generateMetadata({ params }: { params: { lang: string, id:
 
 export default async function ProductPage({ params }: { params: { lang: string, id: string } }) {
   const dict = await getDictionary(params.lang as any);
-  
+
   let product: any = null;
+
   try {
     const doc = await db.collection("products").doc(params.id).get();
     if (doc.exists) {
       const data = doc.data() as any;
-      product = { 
-        id: doc.id, 
+      product = {
+        id: doc.id,
         ...data,
+        category: normalizeCategory(data.category),
+        priceMode: resolvePriceMode(data),
         name: data[`name_${params.lang}`] || data.name || '',
         description: data[`description_${params.lang}`] || data.description || '',
         woodType: data[`woodType_${params.lang}`] || data.woodType || '',
-        createdAt: data.createdAt?.toDate?.()?.toISOString() || null
+        createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
       };
     }
   } catch (error) {
     console.error("Error fetching product:", error);
   }
 
-  // Fallback if not found or DB fails
   if (!product) {
-    product = {
-      id: params.id,
-      name: dict.product.fallback_name,
-      price: 250.00,
-      description: dict.product.fallback_desc,
-      image: "/images/st-george-icon.jpg",
-      isMadeToOrder: true,
-      leadTime: "2-3 weeks"
-    };
+    notFound();
   }
 
+  const priceMode = resolvePriceMode(product);
+  const numericPrice = getNumericPrice(product);
+
   // Build image URL for schema
-  const schemaImage = (product.images && product.images.length > 0) 
-    ? product.images[0] 
+  const schemaImage = (product.images && product.images.length > 0)
+    ? product.images[0]
     : (product.image?.startsWith('http') ? product.image : `${baseUrl}${product.image || ''}`);
+
+  const jsonLd: Record<string, any> = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "name": product.name,
+    "image": schemaImage,
+    "description": product.description,
+    "brand": {
+      "@type": "Brand",
+      "name": "Kazanlak Woodcarving",
+    },
+    "material": product.material || product.woodType || "Wood",
+  };
+
+  if (priceMode !== "request" && numericPrice > 0) {
+    jsonLd.offers = {
+      "@type": "Offer",
+      "price": numericPrice,
+      "priceCurrency": "EUR",
+      "availability": product.isMadeToOrder ? "https://schema.org/PreOrder" : "https://schema.org/InStock",
+      "seller": {
+        "@type": "Organization",
+        "name": "Kazanlak Woodcarving",
+      },
+    };
+  }
 
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Product",
-            "name": product.name,
-            "image": schemaImage,
-            "description": product.description,
-            "brand": {
-              "@type": "Brand",
-              "name": "Kazanlak Woodcarving"
-            },
-            "material": product.woodType || "Wood",
-            "offers": {
-              "@type": "Offer",
-              "price": product.price,
-              "priceCurrency": "EUR",
-              "availability": product.isMadeToOrder ? "https://schema.org/PreOrder" : "https://schema.org/InStock",
-              "seller": {
-                "@type": "Organization",
-                "name": "Kazanlak Woodcarving"
-              }
-            }
-          })
+          __html: JSON.stringify(jsonLd),
         }}
       />
       <ProductClient product={product} dict={dict.product} lang={params.lang} />

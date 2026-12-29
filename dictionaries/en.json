@@ -67,7 +67,14 @@
     "occasion_all": "All occasions",
     "occasion_new_home": "New Home",
     "occasion_jubilee": "Birthday & Jubilee",
-    "occasion_name_day": "Name Day"
+    "occasion_name_day": "Name Day",
+    "showing_prefix": "Showing",
+    "showing_of": "of",
+    "showing_suffix": "works",
+    "clear_filters": "Clear filters",
+    "show_all_products": "Show all products",
+    "price_on_request": "Price on request",
+    "price_from": "From"
   },
   "about": {
     "title": "OUR STORY",
@@ -121,6 +128,11 @@
     "messenger": "Messenger",
     "no_image": "No image",
     "inquiry_message": "Hello, I am interested in the product \"{name}\" (€{price}){engraving}.",
+    "inquiry_message_request": "Hello, I would like to inquire about the price and lead time for \"{name}\"{engraving}.",
+    "inquiry_message_from": "Hello, I am interested in \"{name}\" (from €{price}){engraving}.",
+    "price_on_request": "Price on request",
+    "price_from": "From",
+    "hover_to_zoom": "Hover to zoom",
     "share_title": "Share with family & friends:",
     "share_viber": "Viber",
     "share_whatsapp": "WhatsApp",
@@ -143,6 +155,8 @@
   },
   "footer": {
     "contact_info": "Contact Info",
+    "workshop_name": "Kazanlak Woodcarving",
+    "address_line": "Oreshaka 9, Kazanlak, Bulgaria",
     "privacy": "Privacy Policy",
     "rights": "All rights reserved."
   },

@@ -1,12 +1,31 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Script from 'next/script'
 
 export default function MetaPixel() {
   const pixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID
-  
-  if (!pixelId) return null
-  
+  const [consented, setConsented] = useState(false)
+
+  useEffect(() => {
+    const syncConsent = () => {
+      try {
+        setConsented(localStorage.getItem('cookie-consent') === 'accepted')
+      } catch {
+        setConsented(false)
+      }
+    }
+    syncConsent()
+    window.addEventListener('cookie-consent-changed', syncConsent)
+    window.addEventListener('storage', syncConsent)
+    return () => {
+      window.removeEventListener('cookie-consent-changed', syncConsent)
+      window.removeEventListener('storage', syncConsent)
+    }
+  }, [])
+
+  if (!pixelId || !consented) return null
+
   return (
     <Script id="meta-pixel" strategy="afterInteractive">
       {`

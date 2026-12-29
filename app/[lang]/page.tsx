@@ -2,6 +2,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { db } from "@/lib/firebase/admin";
 import { getDictionary } from "@/dictionaries/getDictionary";
+import { normalizeCategory } from "@/lib/utils/categories";
+import { formatProductPrice } from "@/lib/utils/pricing";
 
 export default async function Home({ params }: { params: { lang: string } }) {
   const dict = await getDictionary(params.lang as any);
@@ -9,17 +11,21 @@ export default async function Home({ params }: { params: { lang: string } }) {
   let products: any[] = [];
   try {
     const snapshot = await db.collection("products").orderBy("createdAt", "desc").get();
-    products = snapshot.docs.map((doc) => ({
-      id: doc.id,
-      ...doc.data(),
-    }));
+    products = snapshot.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        ...data,
+        category: normalizeCategory(data.category),
+      };
+    });
   } catch (error) {
     console.error("Error fetching products from Firestore:", error);
     // Fallback if DB isn't ready
     products = [
-      { id: "1", name: dict.product.fallback_name || "Православна Икона - Св. Георги", price: 250, description: dict.product.fallback_desc || "Прецизен релеф с ръчен финиш.", image: "/images/st-george.jpg" },
-      { id: "2", name: params.lang === 'bg' ? "Релеф Тайната Вечеря" : "Last Supper Relief", price: 550, description: params.lang === 'bg' ? "Спираща дъха дърворезба на Тайната Вечеря." : "Breathtaking carving of the Last Supper.", image: "/images/last-supper.jpg" },
-      { id: "3", name: params.lang === 'bg' ? "Винтидж Флорален Плакет" : "Vintage Floral Plaque", price: 180, description: params.lang === 'bg' ? "Възстановен мотив от български таванни орнаменти." : "Reclaimed Bulgaria ceiling ornament pattern.", image: "/images/floral-plaque.jpg" }
+      { id: "1", name: dict.product.fallback_name || "Православна Икона - Св. Георги", price: 250, priceMode: "request", category: "Icons", description: dict.product.fallback_desc || "Прецизен релеф с ръчен финиш.", image: "/images/st-george.jpg" },
+      { id: "2", name: params.lang === 'bg' ? "Релеф Тайната Вечеря" : "Last Supper Relief", price: 550, priceMode: "request", category: "Reliefs", description: params.lang === 'bg' ? "Спираща дъха дърворезба на Тайната Вечеря." : "Breathtaking carving of the Last Supper.", image: "/images/last-supper.jpg" },
+      { id: "3", name: params.lang === 'bg' ? "Винтидж Флорален Плакет" : "Vintage Floral Plaque", price: 180, priceMode: "request", category: "Panels", description: params.lang === 'bg' ? "Възстановен мотив от български таванни орнаменти." : "Reclaimed Bulgaria ceiling ornament pattern.", image: "/images/floral-plaque.jpg" }
     ];
   }
 
@@ -108,6 +114,7 @@ export default async function Home({ params }: { params: { lang: string } }) {
               const productName = p[`name_${params.lang}`] || p.name || '';
               const productDesc = p[`description_${params.lang}`] || p.description || '';
               const imageSrc = (p.images && p.images.length > 0) ? p.images[0] : p.image;
+              const priceInfo = formatProductPrice(p, dict.catalogue, { decimals: 0 });
               
               return (
               <Link href={`/${params.lang}/products/${p.id}`} key={p.id} className="bg-white rounded-lg overflow-hidden shadow-sm hover:shadow-lg transition-all duration-300 border border-gray-100 flex flex-col h-full cursor-pointer group hover:-translate-y-1">
@@ -130,7 +137,7 @@ export default async function Home({ params }: { params: { lang: string } }) {
                 <div className="p-6 flex flex-col flex-grow text-center">
                   <h3 className="font-bold text-custom-charcoal text-sm mb-2 group-hover:text-custom-gold transition-colors">{productName}</h3>
                   <p className="text-xs text-custom-muted mb-4 flex-grow line-clamp-2">{productDesc}</p>
-                  <p className="text-custom-gold font-bold text-lg mb-4">€{p.price}</p>
+                  <p className={priceInfo.mode === 'request' ? "text-custom-forest font-semibold text-sm mb-4" : "text-custom-gold font-bold text-lg mb-4"}>{priceInfo.label}</p>
                   <div className="block w-full py-2.5 bg-custom-forest group-hover:bg-custom-forest/90 text-white text-xs font-bold tracking-wider uppercase transition-colors rounded">
                     {dict.home.view_details}
                   </div>

@@ -3,33 +3,59 @@
 import { db } from "@/lib/firebase/admin";
 import * as admin from "firebase-admin";
 import { revalidatePath } from "next/cache";
+import { requireAdminAuth } from "@/lib/auth/adminSession";
+import { normalizeCategory } from "@/lib/utils/categories";
+import type { PriceMode } from "@/lib/utils/pricing";
+
+function parsePriceMode(raw: FormDataEntryValue | null): PriceMode {
+  const val = String(raw || "").trim().toLowerCase();
+  if (val === "exact" || val === "from" || val === "request") {
+    return val;
+  }
+  return "request";
+}
+
+function revalidateStorefront() {
+  revalidatePath("/[lang]", "page");
+  revalidatePath("/[lang]/catalogue", "page");
+  revalidatePath("/[lang]/products/[id]", "page");
+  revalidatePath("/[lang]/admin", "page");
+}
 
 export async function addProduct(formData: FormData) {
   try {
-    const nameBG = formData.get("name_bg") as string;
-    const descBG = formData.get("description_bg") as string;
-    const nameEN = formData.get("name_en") as string;
-    const descEN = formData.get("description_en") as string;
-    const priceStr = formData.get("price") as string;
-    const category = formData.get("category") as string;
-    const stockStatus = formData.get("stockStatus") as string;
-    const material = formData.get("material") as string;
-    const widthStr = formData.get("width") as string;
-    const heightStr = formData.get("height") as string;
+    await requireAdminAuth();
+
+    const nameBG = String(formData.get("name_bg") || "").trim();
+    const descBG = String(formData.get("description_bg") || "").trim();
+    const nameEN = String(formData.get("name_en") || "").trim();
+    const descEN = String(formData.get("description_en") || "").trim();
+    const priceMode = parsePriceMode(formData.get("priceMode"));
+    const priceStr = String(formData.get("price") || "").trim();
+    const category = normalizeCategory(String(formData.get("category") || ""));
+    const stockStatus = String(formData.get("stockStatus") || "В наличност");
+    const material = String(formData.get("material") || "").trim();
+    const widthStr = String(formData.get("width") || "").trim();
+    const heightStr = String(formData.get("height") || "").trim();
     const files = formData.getAll("images") as File[];
 
-    if (!nameBG || !priceStr || files.length === 0) {
+    if (!nameBG || files.length === 0) {
       return { success: false, error: "Моля, попълнете задължителните полета и добавете поне една снимка." };
     }
 
-    const price = parseFloat(priceStr);
+    const parsedPrice = priceStr ? parseFloat(priceStr) : NaN;
+    if (priceMode !== "request" && (!Number.isFinite(parsedPrice) || parsedPrice <= 0)) {
+      return { success: false, error: "Моля, въведете валидна цена (по-голяма от 0) или изберете „Цена при запитване“." };
+    }
+
+    const price = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null;
     const width = widthStr ? parseFloat(widthStr) : null;
     const height = heightStr ? parseFloat(heightStr) : null;
     const dimensions = width && height ? `${width} × ${height} см` : (width ? `${width} см` : (height ? `${height} см` : ""));
-    
+
     // Upload images to Firebase Storage
     const bucket = admin.storage().bucket(process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET);
-    const imageUrls = [];
+    const imageUrls: string[] = [];
 
     for (const file of files) {
       if (file.size === 0) continue;
@@ -50,13 +76,14 @@ export async function addProduct(formData: FormData) {
       description_bg: descBG,
       name_en: nameEN || nameBG,
       description_en: descEN || descBG,
-      price: price,
-      category: category,
-      stockStatus: stockStatus,
-      material: material,
-      width: width,
-      height: height,
-      dimensions: dimensions,
+      price,
+      priceMode,
+      category,
+      stockStatus,
+      material,
+      width,
+      height,
+      dimensions,
       images: imageUrls,
       image: imageUrls[0] || "", // fallback legacy
       isMadeToOrder: stockStatus === "Изработва се по поръчка",
@@ -64,13 +91,13 @@ export async function addProduct(formData: FormData) {
     };
 
     await newDoc.set(productData);
-
-    revalidatePath("/[lang]/catalogue", "page");
-    revalidatePath("/[lang]/products/[id]", "page");
-    revalidatePath("/[lang]/admin", "page");
+    revalidateStorefront();
 
     return { success: true, message: "Продуктът е добавен успешно!" };
   } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return { success: false, error: "Нямате оторизиран достъп. Моля, влезте отново." };
+    }
     console.error("Failed to add product:", error);
     return { success: false, error: "Грешка при добавяне: " + error.message };
   }
@@ -78,14 +105,23 @@ export async function addProduct(formData: FormData) {
 
 export async function getProducts() {
   try {
+    await requireAdminAuth();
+
     const snapshot = await db.collection("products").orderBy("createdAt", "desc").get();
-    const products = snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      createdAt: doc.data().createdAt?.toDate()?.toISOString() || null
-    }));
+    const products = snapshot.docs.map(doc => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        ...data,
+        category: normalizeCategory(data.category),
+        createdAt: data.createdAt?.toDate()?.toISOString() || null,
+      };
+    });
     return { success: true, products };
   } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return { success: false, error: "Unauthorized" };
+    }
     console.error("Failed to fetch products:", error);
     return { success: false, error: error.message };
   }
@@ -93,13 +129,15 @@ export async function getProducts() {
 
 export async function deleteProduct(productId: string, imageUrl?: string) {
   try {
+    await requireAdminAuth();
+
     const docRef = db.collection("products").doc(productId);
     const doc = await docRef.get();
-    
+
     if (doc.exists) {
       const data = doc.data();
       const imagesToDelete = data?.images || (imageUrl ? [imageUrl] : []);
-      
+
       for (const img of imagesToDelete) {
         try {
           if (img && img.includes("storage.googleapis.com")) {
@@ -117,11 +155,12 @@ export async function deleteProduct(productId: string, imageUrl?: string) {
     }
 
     await docRef.delete();
-    
-    revalidatePath("/[lang]/catalogue", "page");
-    revalidatePath("/[lang]/admin", "page");
+    revalidateStorefront();
     return { success: true };
   } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return { success: false, error: "Нямате оторизиран достъп." };
+    }
     console.error("Failed to delete product:", error);
     return { success: false, error: error.message };
   }
@@ -129,20 +168,32 @@ export async function deleteProduct(productId: string, imageUrl?: string) {
 
 export async function updateProduct(formData: FormData) {
   try {
-    const id = formData.get("id") as string;
-    const nameBG = formData.get("name_bg") as string;
-    const descBG = formData.get("description_bg") as string;
-    const nameEN = formData.get("name_en") as string;
-    const descEN = formData.get("description_en") as string;
-    const priceStr = formData.get("price") as string;
-    const category = formData.get("category") as string;
-    const stockStatus = formData.get("stockStatus") as string;
-    const material = formData.get("material") as string;
-    const widthStr = formData.get("width") as string;
-    const heightStr = formData.get("height") as string;
+    await requireAdminAuth();
+
+    const id = String(formData.get("id") || "").trim();
+    const nameBG = String(formData.get("name_bg") || "").trim();
+    const descBG = String(formData.get("description_bg") || "").trim();
+    const nameEN = String(formData.get("name_en") || "").trim();
+    const descEN = String(formData.get("description_en") || "").trim();
+    const priceMode = parsePriceMode(formData.get("priceMode"));
+    const priceStr = String(formData.get("price") || "").trim();
+    const category = normalizeCategory(String(formData.get("category") || ""));
+    const stockStatus = String(formData.get("stockStatus") || "В наличност");
+    const material = String(formData.get("material") || "").trim();
+    const widthStr = String(formData.get("width") || "").trim();
+    const heightStr = String(formData.get("height") || "").trim();
     const files = formData.getAll("images") as File[];
     const existingImagesStr = formData.get("existingImages") as string;
     const existingImages = existingImagesStr ? JSON.parse(existingImagesStr) : [];
+
+    if (!id || !nameBG) {
+      return { success: false, error: "Липсва ID или име на продукта." };
+    }
+
+    const parsedPrice = priceStr ? parseFloat(priceStr) : NaN;
+    if (priceMode !== "request" && (!Number.isFinite(parsedPrice) || parsedPrice <= 0)) {
+      return { success: false, error: "Моля, въведете валидна цена (по-голяма от 0) или изберете „Цена при запитване“." };
+    }
 
     const width = widthStr ? parseFloat(widthStr) : null;
     const height = heightStr ? parseFloat(heightStr) : null;
@@ -154,18 +205,24 @@ export async function updateProduct(formData: FormData) {
       description_bg: descBG,
       name_en: nameEN,
       description_en: descEN,
-      price: parseFloat(priceStr),
+      priceMode,
       category,
       stockStatus,
       material,
       width,
       height,
       dimensions,
-      isMadeToOrder: stockStatus === "Изработва се по поръчка"
+      isMadeToOrder: stockStatus === "Изработва се по поръчка",
     };
 
+    if (priceStr) {
+      updateData.price = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null;
+    } else if (priceMode !== "request") {
+      updateData.price = null;
+    }
+
     const bucket = admin.storage().bucket(process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET);
-    const newImageUrls = [];
+    const newImageUrls: string[] = [];
 
     // Upload new images if provided
     for (const file of files) {
@@ -183,15 +240,48 @@ export async function updateProduct(formData: FormData) {
     updateData.image = finalImages[0] || ""; // fallback legacy
 
     await db.collection("products").doc(id).update(updateData);
-    
-    revalidatePath("/[lang]/catalogue", "page");
-    revalidatePath("/[lang]/products/[id]", "page");
-    revalidatePath("/[lang]/admin", "page");
+    revalidateStorefront();
     return { success: true, message: "Продуктът е обновен успешно!" };
   } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return { success: false, error: "Нямате оторизиран достъп. Моля, влезте отново." };
+    }
     console.error("Failed to update product:", error);
     return { success: false, error: "Грешка при редакция: " + error.message };
   }
 }
 
+export async function setAllProductsPriceOnRequest() {
+  try {
+    await requireAdminAuth();
 
+    const snapshot = await db.collection("products").get();
+    if (snapshot.empty) {
+      return { success: true, count: 0, message: "Няма продукти за обновяване." };
+    }
+
+    const batchSize = 400;
+    const docs = snapshot.docs;
+    for (let i = 0; i < docs.length; i += batchSize) {
+      const batch = db.batch();
+      const chunk = docs.slice(i, i + batchSize);
+      for (const doc of chunk) {
+        batch.update(doc.ref, { priceMode: "request" });
+      }
+      await batch.commit();
+    }
+
+    revalidateStorefront();
+    return {
+      success: true,
+      count: docs.length,
+      message: `${docs.length} продукта са зададени като „Цена при запитване“ (числовите цени са запазени).`,
+    };
+  } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return { success: false, error: "Нямате оторизиран достъп." };
+    }
+    console.error("Failed to update all products priceMode:", error);
+    return { success: false, error: "Грешка при масова промяна: " + error.message };
+  }
+}

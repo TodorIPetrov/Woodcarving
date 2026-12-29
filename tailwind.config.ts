@@ -8,6 +8,10 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["var(--font-inter)", "sans-serif"],
+        serif: ["var(--font-playfair)", "Georgia", "serif"],
+      },
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
@@ -18,8 +22,9 @@ const config: Config = {
           gold: "#C9A66B",
           charcoal: "#2A2A2A",
           muted: "#6B6B5C",
-          white: "#FFFFFF"
-        }
+          sage: "#A3B1A6",
+          white: "#FFFFFF",
+        },
       },
     },
   },

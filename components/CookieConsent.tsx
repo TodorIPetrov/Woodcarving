@@ -15,11 +15,13 @@ export default function CookieConsent({ dict, lang }: { dict: any; lang: string 
 
   const handleAccept = () => {
     localStorage.setItem("cookie-consent", "accepted");
+    window.dispatchEvent(new Event("cookie-consent-changed"));
     setIsVisible(false);
   };
 
   const handleDecline = () => {
     localStorage.setItem("cookie-consent", "declined");
+    window.dispatchEvent(new Event("cookie-consent-changed"));
     setIsVisible(false);
   };
 

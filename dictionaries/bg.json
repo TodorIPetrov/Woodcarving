@@ -67,7 +67,14 @@
     "occasion_all": "Всички поводи",
     "occasion_new_home": "За нов дом",
     "occasion_jubilee": "За юбилей / рожден ден",
-    "occasion_name_day": "За имен ден"
+    "occasion_name_day": "За имен ден",
+    "showing_prefix": "Показани",
+    "showing_of": "от",
+    "showing_suffix": "творби",
+    "clear_filters": "Изчисти филтрите",
+    "show_all_products": "Покажи всички продукти",
+    "price_on_request": "Цена при запитване",
+    "price_from": "От"
   },
   "about": {
     "title": "НАШАТА ИСТОРИЯ",
@@ -121,6 +128,11 @@
     "messenger": "Messenger",
     "no_image": "Няма снимка",
     "inquiry_message": "Здравейте, интересувам се от продукта \"{name}\" ({price} €){engraving}.",
+    "inquiry_message_request": "Здравейте, интересувам се от цена и срок за изработка на \"{name}\"{engraving}.",
+    "inquiry_message_from": "Здравейте, интересувам се от продукта \"{name}\" (от €{price}){engraving}.",
+    "price_on_request": "Цена при запитване",
+    "price_from": "От",
+    "hover_to_zoom": "Задръжте за увеличение",
     "share_title": "Сподели с близки:",
     "share_viber": "Viber",
     "share_whatsapp": "WhatsApp",
@@ -143,6 +155,8 @@
   },
   "footer": {
     "contact_info": "Контакти",
+    "workshop_name": "Казанлък Дърворезба",
+    "address_line": "ул. Орешака 9, гр. Казанлък",
     "privacy": "Поверителност",
     "rights": "Всички права запазени."
   },
