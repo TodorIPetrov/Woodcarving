@@ -8,6 +8,7 @@ import Header from "@/components/Header";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 import MetaPixel from "@/components/MetaPixel";
 import CookieConsent from "@/components/CookieConsent";
+import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({ subsets: ["latin", "cyrillic"], variable: '--font-inter' });
 const playfair = Playfair_Display({ subsets: ["latin", "cyrillic"], variable: '--font-playfair' });
@@ -159,6 +160,7 @@ export default async function RootLayout({
         </footer>
 
         <CookieConsent dict={dict.cookie} lang={params.lang} />
+        <Analytics />
       </body>
     </html>
   );
